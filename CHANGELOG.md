@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.0] - 2026-12-14
+
+### Fixed
+- **Messages silently split between listeners on the same port** - Refs [#7](https://github.com/zollak/homeassistant-syslog-receiver/issues/7).
+  Every entry bound its own socket with `SO_REUSEPORT`. On Linux the kernel then spreads the traffic of
+  sockets on the same address and port by a hash of the sender, so with two entries on one port (for example
+  one per device on UDP 514) each entry received only part of the messages, and a message could land on an
+  entry whose allowed IPs dropped it. Any other program or integration binding the port with `SO_REUSEPORT`
+  split the traffic the same way. Measured on Linux with 40 messages from different senders: 23 and 17
+  instead of 40 and 40.
+
+### Changed
+- Entries with the same protocol, host and port now share one listener, and every message is handed to each
+  of them; each entry still applies its own allowed IPs and minimum severity.
+- `SO_REUSEPORT` is no longer used for a port with a single host value. Another program that tries to listen
+  on the same port now fails with "address already in use" instead of silently taking part of the messages,
+  and if the port is taken first, this integration logs a clear error.
+- Entries using the same port with different host values (for example `0.0.0.0` and one specific address)
+  keep working: those sockets are bound in shared mode, Linux delivers each message to the most specific
+  address, and messages arriving on a specific address are also handed to the entries listening on all
+  addresses.
+- Entries sharing a TCP port must use the same TLS settings; a mismatch is refused with an error.
+- When the host is empty (all interfaces), the IPv6 socket is IPv6-only next to the IPv4 one, so the two no
+  longer collide; a lone `::` stays dual-stack as before.
+
 ## [1.2.1] - 2025-07-23
 
 ### Fixed
