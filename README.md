@@ -173,6 +173,21 @@ This integration now supports binding on IPv6 interfaces in addition to IPv4. Yo
 
 Make sure your Home Assistant system supports IPv6 binding and the ports used are open in the host firewall.
 
+### Several entries on one port
+
+You can create several entries on the same protocol and port, for example one entry per device on UDP 514,
+each with its own allowed IPs, minimum severity and sensor. Since version 1.3.0 they share one listener, and
+every entry receives every message its host covers; each entry then applies its own filters.
+
+- Entries with the same host (for example all on `0.0.0.0`) share one socket.
+- Entries with different hosts on the same port (for example `0.0.0.0` and `192.168.1.10`) also work: a
+  message sent to the specific address reaches both the entry on that address and the entry on all
+  addresses.
+- Entries sharing a TCP port must use the same TLS settings.
+- Another program or integration cannot listen on a port this integration uses (and the other way round):
+  the second one fails with "address already in use". Earlier versions allowed it with `SO_REUSEPORT`, but
+  then the kernel split the messages between the listeners, so each one silently missed part of them.
+
 ## TLS Setup
 
 - **Server**: Provide a valid `certfile` and `keyfile` in the integration options. Home Assistant will load them on startup and bind an encrypted listener.
