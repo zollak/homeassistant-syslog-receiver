@@ -1,0 +1,5 @@
+# Tests for the aio-syslog-netflow option:
+#   pip install -r requirements_test.txt
+#   pytest
+pytest-homeassistant-custom-component==0.13.316
+aio-syslog-netflow>=1.0,<2

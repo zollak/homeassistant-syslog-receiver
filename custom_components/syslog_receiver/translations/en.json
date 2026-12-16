@@ -15,9 +15,17 @@
             "keyfile": "Private Key File",
             "allowed_ips": "Allowed IPs (comma-separated)",
             "min_severity": "Minimum Severity",
-            "enable_sensors": "Enable Sensor Entity"
+            "enable_sensors": "Enable Sensor Entity",
+            "use_aio_syslog_netflow": "Receive through aio-syslog-netflow (experimental)"
+          },
+          "data_description": {
+            "use_aio_syslog_netflow": "Off by default. Uses the aio-syslog-netflow library as the receiver: a port shared with other integrations that use it, octet counting and NUL framing on TCP, and a bound on message size. Needs allowed IPs. Entries on the same port must all have this on, or all off."
           }
         }
+      },
+      "error": {
+        "library_allowed_ips_required": "With aio-syslog-netflow, list the senders' addresses (or networks) in allowed IPs.",
+        "library_invalid_value": "aio-syslog-netflow does not accept this value. The log has details."
       }
     },
     "options": {
@@ -35,9 +43,17 @@
             "keyfile": "Private Key File",
             "allowed_ips": "Allowed IPs (comma-separated)",
             "min_severity": "Minimum Severity",
-            "enable_sensors": "Enable Sensor Entity"
+            "enable_sensors": "Enable Sensor Entity",
+            "use_aio_syslog_netflow": "Receive through aio-syslog-netflow (experimental)"
+          },
+          "data_description": {
+            "use_aio_syslog_netflow": "Off by default. Uses the aio-syslog-netflow library as the receiver: a port shared with other integrations that use it, octet counting and NUL framing on TCP, and a bound on message size. Needs allowed IPs. Entries on the same port must all have this on, or all off."
           }
         }
+      },
+      "error": {
+        "library_allowed_ips_required": "With aio-syslog-netflow, list the senders' addresses (or networks) in allowed IPs.",
+        "library_invalid_value": "aio-syslog-netflow does not accept this value. The log has details."
       }
     }
   }

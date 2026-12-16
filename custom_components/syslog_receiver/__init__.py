@@ -1,13 +1,22 @@
 import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from .const import DOMAIN
+from .const import CONF_USE_AIO_SYSLOG_NETFLOW, DOMAIN
 from .server import SyslogServer
 
 _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    server = SyslogServer(hass, entry.data, entry.options)
+    use_library = entry.options.get(
+        CONF_USE_AIO_SYSLOG_NETFLOW, entry.data.get(CONF_USE_AIO_SYSLOG_NETFLOW, False)
+    )
+    if use_library:
+        # Imported only when the option is on: without it nothing changes.
+        from .library_server import LibrarySyslogServer
+
+        server = LibrarySyslogServer(hass, entry.data, entry.options, entry.entry_id)
+    else:
+        server = SyslogServer(hass, entry.data, entry.options)
     try:
         await server.start()
     except Exception as err:
