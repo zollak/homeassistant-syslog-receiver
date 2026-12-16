@@ -14,7 +14,10 @@ from .const import (
     MIN_SEVERITY_LEVELS,
     DEFAULT_ENCODING,
     COMMON_ENCODINGS,
+    CONF_USE_AIO_SYSLOG_NETFLOW,
+    DEFAULT_USE_AIO_SYSLOG_NETFLOW,
 )
+from .config_flow import validate_library_settings
 
 class SyslogOptionsFlowHandler(config_entries.OptionsFlow):
     def __init__(self, config_entry):
@@ -45,33 +48,48 @@ class SyslogOptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Required("min_severity", default=data.get("min_severity", DEFAULT_MIN_SEVERITY)): vol.In(tuple(MIN_SEVERITY_LEVELS.keys())),
                 vol.Required("enable_sensors", default=data.get("enable_sensors", False)): bool,
                 vol.Optional("encoding", default=saved_encoding): vol.In(encoding_list),
+                vol.Optional(
+                    CONF_USE_AIO_SYSLOG_NETFLOW,
+                    default=data.get(CONF_USE_AIO_SYSLOG_NETFLOW, DEFAULT_USE_AIO_SYSLOG_NETFLOW),
+                ): bool,
             }
         )
+        errors = {}
         if user_input is not None:
+            errors = validate_library_settings(user_input)
             # Check if user selected "Other…" and trigger custom step
-            if user_input.get("encoding") == "Other…":
+            if not errors and user_input.get("encoding") == "Other…":
                 self._temp_user_input = user_input
                 return await self.async_step_custom_encoding()
 
-            return self.async_create_entry(
-                title=user_input.get("instance_name", ""), data=user_input
-            )
+            if not errors:
+                return self.async_create_entry(
+                    title=user_input.get("instance_name", ""), data=user_input
+                )
+            schema = self.add_suggested_values_to_schema(schema, user_input)
 
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
 
     async def async_step_custom_encoding(self, user_input=None):
         custom_encoding_schema = vol.Schema({
             vol.Required("custom_encoding"): str
         })
 
+        errors = {}
         if user_input is not None:
             final_input = self._temp_user_input.copy()
             final_input["encoding"] = user_input["custom_encoding"]
-            return self.async_create_entry(
-                title=final_input.get("instance_name", ""), data=final_input
-            )
+            library_errors = validate_library_settings(final_input)
+            if library_errors:
+                # Everything else was checked on the first step.
+                errors["custom_encoding"] = library_errors.get("encoding", "library_invalid_value")
+            else:
+                return self.async_create_entry(
+                    title=final_input.get("instance_name", ""), data=final_input
+                )
 
         return self.async_show_form(
             step_id="custom_encoding",
-            data_schema=custom_encoding_schema
+            data_schema=custom_encoding_schema,
+            errors=errors,
         )

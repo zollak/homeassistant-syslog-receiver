@@ -8,6 +8,9 @@ DEFAULT_MIN_SEVERITY = "info"
 DEFAULT_INSTANCE_NAME = "Syslog Receiver"
 DEFAULT_CERTFILE = ""
 DEFAULT_KEYFILE = ""
+# Receive through the aio-syslog-netflow library instead of server.py (off by default)
+CONF_USE_AIO_SYSLOG_NETFLOW = "use_aio_syslog_netflow"
+DEFAULT_USE_AIO_SYSLOG_NETFLOW = False
 MIN_SEVERITY_LEVELS = {
     "emerg": 0,
     "alert": 1,

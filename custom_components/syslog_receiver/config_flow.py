@@ -16,7 +16,25 @@ from .const import (
     MIN_SEVERITY_LEVELS,
     DEFAULT_ENCODING,
     COMMON_ENCODINGS,
+    CONF_USE_AIO_SYSLOG_NETFLOW,
+    DEFAULT_USE_AIO_SYSLOG_NETFLOW,
 )
+
+def validate_library_settings(data: dict) -> dict:
+    """With the aio-syslog-netflow option on, check the settings the library needs.
+
+    Returns form errors; empty when the option is off or everything is fine.
+    """
+    if not data.get(CONF_USE_AIO_SYSLOG_NETFLOW):
+        return {}
+    if data.get("encoding") == "Other…":
+        # The codec is asked for on the next step and checked there.
+        data = {**data, "encoding": ""}
+    # Imported only when the option is on.
+    from .library_server import validate
+
+    return validate(data, {})
+
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
@@ -31,6 +49,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         vol.Required("min_severity", default=DEFAULT_MIN_SEVERITY): vol.In(tuple(MIN_SEVERITY_LEVELS.keys())),
         vol.Required("enable_sensors", default=False): bool,
         vol.Optional("encoding", default=DEFAULT_ENCODING): vol.In(COMMON_ENCODINGS),
+        vol.Optional(CONF_USE_AIO_SYSLOG_NETFLOW, default=DEFAULT_USE_AIO_SYSLOG_NETFLOW): bool,
     }
 )
 
@@ -44,16 +63,20 @@ class SyslogConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
-            if user_input.get("encoding") == "Other…":
+            errors = validate_library_settings(user_input)
+            if not errors and user_input.get("encoding") == "Other…":
                 self._temp_user_input = user_input  # stash for next step
                 return await self.async_step_custom_encoding()
-            return self.async_create_entry(
-                title=user_input["instance_name"],
-                data=user_input
-            )
+            if not errors:
+                return self.async_create_entry(
+                    title=user_input["instance_name"],
+                    data=user_input
+                )
         return self.async_show_form(
             step_id="user",
-            data_schema=STEP_USER_DATA_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(STEP_USER_DATA_SCHEMA, user_input)
+            if user_input is not None
+            else STEP_USER_DATA_SCHEMA,
             errors=errors
         )
 
@@ -63,10 +86,15 @@ class SyslogConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             encoding = user_input["custom_encoding"]
             data = self._temp_user_input
             data["encoding"] = encoding
-            return self.async_create_entry(
-                title=data["instance_name"],
-                data=data
-            )
+            library_errors = validate_library_settings(data)
+            if library_errors:
+                # Everything else was checked on the first step.
+                errors["custom_encoding"] = library_errors.get("encoding", "library_invalid_value")
+            else:
+                return self.async_create_entry(
+                    title=data["instance_name"],
+                    data=data
+                )
 
         return self.async_show_form(
             step_id="custom_encoding",

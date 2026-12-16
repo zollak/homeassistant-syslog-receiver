@@ -45,6 +45,8 @@ This is a custom integration for Home Assistant which listens for incoming syslo
    - **Allowed IPs**: Comma-separated list of source IPs to accept (e.g., IPv4: `10.10.10.2,10.10.10.3,10.10.10.10`, IPv6: `fe80::1, 2001:db8::42`)
    - **Minimum Severity**: Syslog priority threshold
    - **Enable Sensors**: Create a sensor entity for last message
+   - **Receive through aio-syslog-netflow (experimental)**: Off by default; see
+     [Optional receiver: aio-syslog-netflow](#optional-receiver-aio-syslog-netflow)
 4. Save to start the syslog listener.
 
 ## 🔤 Configurable Encoding Support
@@ -187,6 +189,30 @@ every entry receives every message its host covers; each entry then applies its 
 - Another program or integration cannot listen on a port this integration uses (and the other way round):
   the second one fails with "address already in use". Earlier versions allowed it with `SO_REUSEPORT`, but
   then the kernel split the messages between the listeners, so each one silently missed part of them.
+
+### Optional receiver: aio-syslog-netflow
+
+An entry can receive through the [aio-syslog-netflow](https://github.com/johnnyh1975/aio-syslog-netflow)
+library instead of the built-in listener. The option is off by default; with it off, nothing changes. With it
+on, the entry fires the same `syslog_receiver_message` event and feeds the same sensor, and in addition:
+
+- the port can be shared with other integrations that use the library (each receives only the senders it
+  allows), for example a firewall integration on the same UDP port;
+- TCP accepts octet counting (RFC 6587) and NUL-terminated messages as well as one message per line;
+- messages are bounded in size (8 KiB), and TCP connections in number;
+- the TLS certificate is reloaded when it changes, without a restart;
+- the event carries the parsed `hostname`, `app_name`, `facility` and `msg` (the message text) next to
+  `message`, `source_ip` and `severity`.
+
+What to know before switching it on:
+
+- **Allowed IPs are required.** The library never accepts every sender; list the devices' addresses, or a
+  network such as `192.168.1.0/24`.
+- `message` (the text after the `<PRI>` header) is cut to 1 KiB; `msg` always holds the whole message text.
+- Entries on the same port must all have the option on, or all off, and with it on they need the same host.
+  A mismatch is refused with an error in the log.
+- The encoding is used only for messages that are not valid UTF-8, and must be ASCII-compatible
+  (`utf-16` is refused).
 
 ## TLS Setup
 
