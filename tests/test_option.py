@@ -1,8 +1,9 @@
 """Tests for the optional aio-syslog-netflow receiver; the option-off case checks server.py is unchanged."""
 import asyncio, socket
+from datetime import timedelta
 import pytest
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.syslog_receiver.const import DOMAIN
 
@@ -19,9 +20,10 @@ async def setup(hass, data):
     await hass.async_block_till_done()
     return entry
 
-def capture(hass):
+def capture(hass, event_type=f"{DOMAIN}_message"):
+    """Collect events in the loop (a plain lambda would run in a thread, out of order)."""
     events = []
-    hass.bus.async_listen(f"{DOMAIN}_message", lambda e: events.append(e.data))
+    hass.bus.async_listen(event_type, callback(lambda e: events.append(e.data)))
     return events
 
 async def wait_for(events, n, timeout=3):
@@ -162,3 +164,91 @@ async def test_different_hosts_same_port(hass, port):
     send_udp(port, LINE)
     await wait_for(events, 1)
     assert len(events) == 1
+
+
+# --- NetFlow and detected events (aio-syslog-netflow 1.5) ---------------------------------
+
+import struct
+import time
+
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from homeassistant.util import dt as dt_util
+
+
+def v5_export(records, sequence=0):
+    """A NetFlow v5 datagram of (src, dst, protocol, packets, bytes) records."""
+    now = int(time.time())
+    header = struct.pack("!HHIIIIBBH", 5, len(records), 10_000, now, 0, sequence, 0, 0, 0)
+    body = b""
+    for src, dst, proto, packets, octets in records:
+        body += struct.pack(
+            "!4s4s4sHHIIIIHHBBBBHHBBH",
+            socket.inet_aton(src), socket.inet_aton(dst), socket.inet_aton("0.0.0.0"),
+            1, 2, packets, octets, 9_000, 9_500, 50_000, 443, 0, 0x18, proto, 0, 0, 0, 24, 24, 0,
+        )
+    return header + body
+
+
+async def test_netflow_entry_sensors(hass, port):
+    entry = await setup(hass, {**BASE, "port": port, "protocol": "NetFlow", "use_aio_syslog_netflow": True})
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(
+            v5_export([("192.0.2.10", "198.51.100.20", 6, 10, 6000), ("192.0.2.11", "198.51.100.20", 17, 2, 1500)]),
+            ("127.0.0.1", port),
+        )
+    server = hass.data[DOMAIN][entry.entry_id]
+    assert server.netflow
+    await asyncio.sleep(0.5)  # the library delivers at most ten times a second
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    flows = hass.states.get("sensor.t_flows")
+    traffic = hass.states.get("sensor.t_traffic")
+    assert flows is not None and traffic is not None, [s.entity_id for s in hass.states.async_all()]
+    assert flows.state == "2"
+    assert traffic.attributes["bytes"] == 7500
+    top = traffic.attributes["top_hosts"][0]
+    assert top["address"] == "198.51.100.20" and top["bytes_in"] == 7500
+    assert {p["protocol"] for p in traffic.attributes["top_protocols"]} == {"TCP", "UDP"}
+    assert traffic.attributes["unit_of_measurement"] == "bit/s"
+    assert int(traffic.state) > 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_netflow_needs_library_option(hass, port):
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {**BASE, "port": port, "protocol": "NetFlow"})
+    assert r["errors"] == {"protocol": "library_required"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {**BASE, "port": port, "device": "openwrt"})
+    assert r["errors"] == {"device": "library_required"}
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {**BASE, "port": port, "protocol": "NetFlow", "use_aio_syslog_netflow": True}
+    )
+    assert r["type"] == "create_entry"
+
+
+DROPBEAR_LOGIN = "<86>Dec 24 12:00:00 dropbear[2811]: Password auth succeeded for 'root' from 192.0.2.10:50122"
+
+
+async def test_detected_event_openwrt(hass, port):
+    detected = capture(hass, "syslog_receiver_detected")
+    events = capture(hass)
+    await setup(hass, {**BASE, "port": port, "device": "openwrt", "use_aio_syslog_netflow": True})
+    send_udp(port, DROPBEAR_LOGIN)
+    await wait_for(detected, 1)
+    assert len(detected) == 1, (detected, events)
+    ev = detected[0]
+    assert ev["rule"] == "ssh_login" and ev["device"] == "openwrt"
+    assert ev["source_ip"] == "127.0.0.1" and "Password auth succeeded" in ev["message"]
+    assert ev["ambiguous"] is False and ev["checked"] is True
+    # The message event carries the device's fields too.
+    assert events and events[0]["fields"].get("event") == "login"
+
+
+async def test_no_device_no_detected_events(hass, port):
+    detected = capture(hass, "syslog_receiver_detected")
+    events = capture(hass)
+    await setup(hass, {**BASE, "port": port, "use_aio_syslog_netflow": True})
+    send_udp(port, DROPBEAR_LOGIN)
+    await wait_for(events, 1)
+    await asyncio.sleep(0.3)
+    assert detected == [] and "fields" not in events[0]

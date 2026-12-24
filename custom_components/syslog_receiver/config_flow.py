@@ -18,6 +18,11 @@ from .const import (
     COMMON_ENCODINGS,
     CONF_USE_AIO_SYSLOG_NETFLOW,
     DEFAULT_USE_AIO_SYSLOG_NETFLOW,
+    CONF_DEVICE,
+    DEVICE_NONE,
+    DEVICES,
+    PROTOCOL_NETFLOW,
+    PROTOCOLS,
 )
 
 def validate_library_settings(data: dict) -> dict:
@@ -26,7 +31,13 @@ def validate_library_settings(data: dict) -> dict:
     Returns form errors; empty when the option is off or everything is fine.
     """
     if not data.get(CONF_USE_AIO_SYSLOG_NETFLOW):
-        return {}
+        # NetFlow and detected events come from the library alone.
+        errors = {}
+        if data.get("protocol") == PROTOCOL_NETFLOW:
+            errors["protocol"] = "library_required"
+        if data.get(CONF_DEVICE, DEVICE_NONE) != DEVICE_NONE:
+            errors[CONF_DEVICE] = "library_required"
+        return errors
     if data.get("encoding") == "Other…":
         # The codec is asked for on the next step and checked there.
         data = {**data, "encoding": ""}
@@ -41,7 +52,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         vol.Required("instance_name", default=DEFAULT_INSTANCE_NAME): str,
         vol.Required("host", default=DEFAULT_HOST): str,
         vol.Required("port", default=DEFAULT_PORT): int,
-        vol.Required("protocol", default=DEFAULT_PROTOCOL): vol.In(("UDP", "TCP")),
+        vol.Required("protocol", default=DEFAULT_PROTOCOL): vol.In(PROTOCOLS),
         vol.Required("use_tls", default=DEFAULT_USE_TLS): bool,
         vol.Optional("certfile", default=DEFAULT_CERTFILE): cv.string,
         vol.Optional("keyfile", default=DEFAULT_KEYFILE): cv.string,
@@ -50,6 +61,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         vol.Required("enable_sensors", default=False): bool,
         vol.Optional("encoding", default=DEFAULT_ENCODING): vol.In(COMMON_ENCODINGS),
         vol.Optional(CONF_USE_AIO_SYSLOG_NETFLOW, default=DEFAULT_USE_AIO_SYSLOG_NETFLOW): bool,
+        vol.Optional(CONF_DEVICE, default=DEVICE_NONE): vol.In(DEVICES),
     }
 )
 

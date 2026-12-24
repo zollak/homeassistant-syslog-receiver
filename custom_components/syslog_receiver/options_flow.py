@@ -16,6 +16,10 @@ from .const import (
     COMMON_ENCODINGS,
     CONF_USE_AIO_SYSLOG_NETFLOW,
     DEFAULT_USE_AIO_SYSLOG_NETFLOW,
+    CONF_DEVICE,
+    DEVICE_NONE,
+    DEVICES,
+    PROTOCOLS,
 )
 from .config_flow import validate_library_settings
 
@@ -40,7 +44,7 @@ class SyslogOptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Required("instance_name", default=data.get("instance_name", DEFAULT_INSTANCE_NAME)): str,
                 vol.Required("host", default=data.get("host", DEFAULT_HOST)): str,
                 vol.Required("port", default=data.get("port", DEFAULT_PORT)): int,
-                vol.Required("protocol", default=data.get("protocol", DEFAULT_PROTOCOL)): vol.In(("UDP", "TCP")),
+                vol.Required("protocol", default=data.get("protocol", DEFAULT_PROTOCOL)): vol.In(PROTOCOLS),
                 vol.Required("use_tls", default=data.get("use_tls", DEFAULT_USE_TLS)): bool,
                 vol.Optional("certfile", default=data.get("certfile", DEFAULT_CERTFILE)): cv.string,
                 vol.Optional("keyfile", default=data.get("keyfile", DEFAULT_KEYFILE)): cv.string,
@@ -52,6 +56,7 @@ class SyslogOptionsFlowHandler(config_entries.OptionsFlow):
                     CONF_USE_AIO_SYSLOG_NETFLOW,
                     default=data.get(CONF_USE_AIO_SYSLOG_NETFLOW, DEFAULT_USE_AIO_SYSLOG_NETFLOW),
                 ): bool,
+                vol.Optional(CONF_DEVICE, default=data.get(CONF_DEVICE, DEVICE_NONE)): vol.In(DEVICES),
             }
         )
         errors = {}

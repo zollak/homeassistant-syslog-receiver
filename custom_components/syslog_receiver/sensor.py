@@ -18,6 +18,12 @@ async def async_setup_entry(
         return
 
     name = entry.data.get("instance_name", entry.title)
+    if getattr(server, "netflow", False):
+        # A NetFlow entry (aio-syslog-netflow option): traffic of the last minute.
+        from .netflow_sensor import netflow_sensors
+
+        async_add_entities(netflow_sensors(server, entry.entry_id, name))
+        return
     async_add_entities([SyslogSensor(server, entry.entry_id, name)], update_before_add=True)
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

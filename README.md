@@ -214,6 +214,56 @@ What to know before switching it on:
 - The encoding is used only for messages that are not valid UTF-8, and must be ASCII-compatible
   (`utf-16` is refused).
 
+#### Detected events (with the option on)
+
+Set **Device** to what sends the lines (`sophos_sfos`, `pf_firewall` for pfSense and OPNsense, `unifi`,
+`openwrt`, `mikrotik`, `linux_firewall`), and the entry reads the device's lines into fields and fires
+`syslog_receiver_detected` when something happens: logins (web interface, SSH, VPN) and refused logins,
+internet connection lost and back, VPN tunnels up and down, changed settings, blocked addresses, Wi-Fi
+clients and more. The rules come with the library; the
+[library's device pages](https://github.com/johnnyh1975/aio-syslog-netflow/tree/main/docs) list them.
+
+For example, a notification when an OpenWrt router's internet connection (mwan3) goes down or comes back:
+
+```yaml
+trigger:
+  - platform: event
+    event_type: syslog_receiver_detected
+    event_data:
+      rule: wan_status
+action:
+  - service: notify.mobile_app_phone
+    data:
+      message: "Internet {{ trigger.event.data.state }} ({{ trigger.event.data.hostname }})"
+```
+
+The event carries `rule`, `key` (what it counted by, such as an address), `state` and `previous` (for
+rules that follow a state, such as `up`/`down`), `count`, `source_ip`, `hostname`, `message` (the last
+line, up to 500 characters), `device`, `entry_id` and `instance_name`. Each rule has a cooldown and a
+limit per minute, so a busy device does not flood the event bus. Two flags help to decide what may act on
+its own:
+
+- `checked` is true for rules matched against real lines of that device; the others follow the device's
+  documentation or source.
+- `ambiguous` is true when text the device logged (a user name, say) could have set the values. Treat
+  such an event as a hint.
+
+With a device set, `syslog_receiver_message` also carries `fields`, the line's values by name.
+
+#### NetFlow (with the option on)
+
+Choose the protocol **NetFlow** and the entry receives NetFlow v5, v9 and IPFIX on UDP (usual port 2055)
+instead of syslog, from the exporters listed in allowed IPs. With **Enable Sensor Entity** on it gets two
+sensors, updated every minute:
+
+- **Traffic**: the average over the last minute in bit/s, with the bytes, packets, the five busiest hosts
+  and protocols as attributes (the hosts and protocols are not written to the recorder), and `incomplete`
+  when flows were lost in that minute;
+- **Flows**: the flows received in the last minute.
+
+Templates of NetFlow v9 and IPFIX are kept across restarts, so flows are read right away. Sophos Firewall,
+OpenWrt (softflowd), pfSense and OPNsense, MikroTik and UniFi can export NetFlow.
+
 ## TLS Setup
 
 - **Server**: Provide a valid `certfile` and `keyfile` in the integration options. Home Assistant will load them on startup and bind an encrypted listener.
